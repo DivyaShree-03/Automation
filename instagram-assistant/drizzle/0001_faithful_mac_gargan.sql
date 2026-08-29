@@ -1,0 +1,1 @@
+ALTER TABLE `messages` ADD `channel` text DEFAULT 'INSTAGRAM' NOT NULL;
