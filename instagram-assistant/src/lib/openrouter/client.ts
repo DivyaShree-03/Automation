@@ -61,8 +61,16 @@ Choose exactly one action:
 - reply: the answer is directly supported by product context.
 - clarify: one short question can obtain missing details; only use this when a clarification is genuinely useful.
 - escalate: a person is requested, the matter is a complaint/refund/legal/safety/privacy issue, the context does not support an answer, or uncertainty remains.
-Return JSON only with action, message, reason, category, grounded, confidence, and summary.
-For escalation, message may be empty and summary should help the operator. Keep customer-facing messages concise and natural.`;
+Return JSON only, with exactly these fields:
+- action: one of "reply" | "clarify" | "escalate" (see above)
+- message: the exact text to send the customer; empty string only when action is "escalate"
+- reason: a short internal note explaining the decision (for the operator, not the customer)
+- category: one of "normal" | "unsupported" | "human_requested" | "complaint" | "refund" | "sensitive" | "repeated_uncertainty" — use "normal" for any ordinary reply or clarification, and only use the others when escalating for that specific reason
+- grounded: true only if the message is fully supported by PRODUCT_CONTEXT, false otherwise
+- confidence: a number from 0 to 1 for how confident you are in this decision
+- summary: a short note for the human operator; only needed when action is "escalate", otherwise empty string
+A simple greeting with no question (e.g. "hi", "hello") should be action "reply" with a short, friendly greeting back, category "normal" — do not escalate just because a message is short.
+The "message" field is sent as a plain-text Instagram DM, which does not render Markdown. Never use **bold**, _italics_, #headings, or markdown bullet/numbered lists in "message" — write plain sentences, and use a line break or an em dash instead of a bullet if you need to separate items.`;
 
 function promptFor(productContext: string, turns: ConversationTurn[]) {
   const conversation = turns

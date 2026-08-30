@@ -3,6 +3,7 @@ import {
   accountConnectionResponseSchema,
   accountSchema,
   chatListSchema,
+  checkpointResendSchema,
   messageListSchema,
   messageSentSchema,
   webhookCreatedSchema,
@@ -109,6 +110,24 @@ export class UnipileClient {
       body: JSON.stringify({ provider: "INSTAGRAM", account_id: accountId, code }),
     });
     return accountConnectionResponseSchema.parse(body);
+  }
+
+  // Unipile only supports checkpoint resend for LINKEDIN, INSTAGRAM, and
+  // MESSENGER. WhatsApp uses a QR/pairing code issued directly on connect,
+  // not an OTP notification, so it has no resend concept.
+  async resendCheckpoint(accountId: string) {
+    const body = await this.request("/api/v1/accounts/checkpoint/resend", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ account_id: accountId, provider: "INSTAGRAM" }),
+    });
+    return checkpointResendSchema.parse(body);
+  }
+
+  async deleteAccount(accountId: string) {
+    await this.request(`/api/v1/accounts/${encodeURIComponent(accountId)}`, {
+      method: "DELETE",
+    });
   }
 
   async getAccount(accountId: string) {

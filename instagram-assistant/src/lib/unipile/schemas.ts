@@ -1,5 +1,17 @@
 import { z } from "zod";
 
+// z.string().default(fallback) only substitutes when the field is
+// `undefined`. Unipile sends explicit `null` for these fields on non-text
+// items (shared posts/reels, media, unnamed chats), which .default() does
+// not catch, so those responses fail validation outright. This coalesces
+// both missing and null to the fallback.
+const stringWithFallback = (fallback: string) =>
+  z
+    .string()
+    .nullable()
+    .optional()
+    .transform((value) => value ?? fallback);
+
 export const accountConnectionResponseSchema = z
   .object({
     object: z.string().optional(),
@@ -38,7 +50,7 @@ export const chatSchema = z
     account_id: z.string(),
     account_type: z.string(),
     attendee_provider_id: z.string().optional(),
-    name: z.string().default("Conversation"),
+    name: stringWithFallback("Conversation"),
     timestamp: z.string().or(z.number()),
     unread_count: z.number().optional(),
     read_only: z.number().or(z.boolean()).optional(),
@@ -61,7 +73,7 @@ export const messageSchema = z
     chat_id: z.string(),
     sender_id: z.string().optional(),
     sender_attendee_id: z.string().optional(),
-    text: z.string().default(""),
+    text: stringWithFallback(""),
     timestamp: z.string().or(z.number()),
     is_sender: z.number().or(z.boolean()),
   })
@@ -99,6 +111,16 @@ export const webhookListSchema = z
   })
   .passthrough();
 
+export const checkpointResendSchema = z
+  .object({
+    object: z.string().optional(),
+    account_id: z.string().optional(),
+    // Observed shapes vary (plain boolean vs. a nested status object), and we
+    // only care about an explicit `false`, so accept anything here.
+    success: z.unknown().optional(),
+  })
+  .passthrough();
+
 export const webhookCreatedSchema = z
   .object({
     object: z.literal("WebhookCreated"),
@@ -121,6 +143,12 @@ export const newMessageWebhookSchema = z
     timestamp: z.string(),
     message_id: z.string(),
     message: z.string().nullable().optional(),
+    // Unipile's authoritative flag for "this message was sent by the
+    // connected account itself" (an echo of our own outbound send).
+    // Comparing sender IDs is not reliable: the connected account can have a
+    // different attendee_provider_id than account_info.user_id depending on
+    // the provider, so this flag must be the primary echo signal.
+    is_sender: z.union([z.boolean(), z.number()]).optional(),
     sender: z
       .object({
         attendee_id: z.string().optional(),

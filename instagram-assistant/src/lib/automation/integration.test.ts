@@ -178,6 +178,27 @@ describe("Unipile webhook ingestion", () => {
     );
     expect(await response.json()).toMatchObject({ ignored: "outgoing_echo" });
   });
+
+  it("ignores outgoing echoes flagged by is_sender even when the sender's provider id differs from account_info.user_id", async () => {
+    // Regression test: on Instagram, the connected account can report a
+    // different id as a message sender (attendee_provider_id) than its own
+    // account_info.user_id. Relying on that comparison alone let the bot's
+    // own replies be treated as new customer messages, causing it to reply
+    // to itself forever. is_sender must be checked directly.
+    const response = await webhookPost(
+      requestFor(
+        payload({
+          is_sender: true,
+          sender: {
+            attendee_id: "self",
+            attendee_name: "Business",
+            attendee_provider_id: "a-completely-different-id",
+          },
+        }),
+      ),
+    );
+    expect(await response.json()).toMatchObject({ ignored: "outgoing_echo" });
+  });
 });
 
 describe("message processing state machine", () => {

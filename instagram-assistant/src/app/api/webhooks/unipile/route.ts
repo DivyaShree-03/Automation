@@ -65,12 +65,18 @@ export async function POST(request: Request) {
     return Response.json({ error: "Unknown account" }, { status: 403 });
   }
 
+  // Unipile's `is_sender` flag is the authoritative signal that this event
+  // is an echo of our own outbound send (the connected account can use a
+  // different id for account_info.user_id than for sender.attendee_provider_id
+  // on the same account, so comparing those directly is not reliable and
+  // previously let echoes through as if they were new customer messages).
+  const isOwnEcho = payload.is_sender === true || payload.is_sender === 1;
   const ownProviderId = payload.account_info?.user_id;
-  if (
-    ownProviderId &&
-    payload.sender.attendee_provider_id &&
-    ownProviderId === payload.sender.attendee_provider_id
-  ) {
+  const sameProviderId =
+    Boolean(ownProviderId) &&
+    Boolean(payload.sender.attendee_provider_id) &&
+    ownProviderId === payload.sender.attendee_provider_id;
+  if (isOwnEcho || sameProviderId) {
     return Response.json({ accepted: true, ignored: "outgoing_echo" });
   }
 

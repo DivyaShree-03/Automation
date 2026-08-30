@@ -6,6 +6,7 @@ import QRCode from "qrcode";
 import { z } from "zod";
 import { db } from "@/db";
 import { appSettings, connectedAccounts } from "@/db/schema";
+import { describeActionError } from "@/lib/action-error";
 import { assertDashboardAuth } from "@/lib/auth";
 import { getOrCreateSettings } from "@/lib/settings";
 import { unipile } from "@/lib/unipile/client";
@@ -35,9 +36,13 @@ const whatsappSchema = z.object({
   pairingPhoneNumber: z.string().trim().optional().default(""),
 });
 
+function checkpointField(response: AccountConnectionResponse, key: string) {
+  const value = response.checkpoint?.[key];
+  return typeof value === "string" ? value : undefined;
+}
+
 function checkpointType(response: AccountConnectionResponse) {
-  const value = response.checkpoint?.type;
-  return typeof value === "string" ? value : null;
+  return checkpointField(response, "type") || null;
 }
 
 function persistConnection(
@@ -125,7 +130,7 @@ export async function connectInstagramAction(
         : "Instagram connected.",
     };
   } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : "Connection failed" };
+    return { ok: false, error: describeActionError(error, "Connection failed") };
   }
 }
 
@@ -161,7 +166,33 @@ export async function solveInstagramCheckpointAction(
         : "Instagram verification completed.",
     };
   } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : "Verification failed" };
+    return { ok: false, error: describeActionError(error, "Verification failed") };
+  }
+}
+
+export async function resendInstagramCheckpointAction(
+  _previous: AccountActionState,
+  formData: FormData,
+): Promise<AccountActionState> {
+  await assertDashboardAuth();
+  const accountId = z.string().trim().min(1).safeParse(formData.get("accountId"));
+  if (!accountId.success) {
+    return { ok: false, error: "Missing account to resend a code for" };
+  }
+
+  try {
+    const result = await unipile.resendCheckpoint(accountId.data);
+    if (result.success === false) {
+      return { ok: false, error: "Unipile could not resend the code" };
+    }
+    return {
+      ok: true,
+      accountId: accountId.data,
+      checkpoint: "OTP",
+      message: "A new verification code was requested. Check your phone again.",
+    };
+  } catch (error) {
+    return { ok: false, error: describeActionError(error, "Resend failed") };
   }
 }
 
@@ -179,25 +210,29 @@ export async function connectWhatsAppAction(
       input.pairingPhoneNumber || undefined,
     );
     const result = persistConnection("WHATSAPP", response);
-    const qrContent = response.qr_code || response.qrCodeString;
+    // Unipile nests these under `checkpoint` (e.g. { type: "QRCODE", qrcode: "..." }
+    // or { type: "PAIRING_CODE", code: "..." }) rather than at the top level.
+    const qrContent =
+      response.qr_code || response.qrCodeString || checkpointField(response, "qrcode");
     const qrDataUrl = qrContent
       ? qrContent.startsWith("data:image/")
         ? qrContent
         : await QRCode.toDataURL(qrContent, { width: 280, margin: 2 })
       : undefined;
+    const pairingCode = response.code || checkpointField(response, "code");
     refreshDashboard();
     return {
       ok: true,
       accountId: result.accountId,
       checkpoint: result.checkpoint || undefined,
       qrDataUrl,
-      pairingCode: response.code,
-      message: qrDataUrl || response.code
+      pairingCode,
+      message: qrDataUrl || pairingCode
         ? "Scan the QR code or use the pairing code in WhatsApp."
         : "WhatsApp connection started.",
     };
   } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : "Connection failed" };
+    return { ok: false, error: describeActionError(error, "Connection failed") };
   }
 }
 
@@ -230,10 +265,55 @@ export async function refreshAccountAction(formData: FormData) {
     db.update(connectedAccounts)
       .set({
         status: "failed",
-        lastError: error instanceof Error ? error.message : "Status refresh failed",
+        lastError: describeActionError(error, "Status refresh failed"),
         updatedAt: new Date(),
       })
       .where(eq(connectedAccounts.id, accountId))
+      .run();
+  }
+
+  refreshDashboard();
+}
+
+export async function disconnectAccountAction(formData: FormData) {
+  await assertDashboardAuth();
+  const accountId = z.string().trim().min(1).parse(formData.get("accountId"));
+
+  const account = db
+    .select()
+    .from(connectedAccounts)
+    .where(eq(connectedAccounts.id, accountId))
+    .get();
+
+  // Best effort: still clean up local state even if Unipile no longer has
+  // this account (e.g. it already self-destructed after a dropped session).
+  try {
+    await unipile.deleteAccount(accountId);
+  } catch {
+    // ignored — proceed to local cleanup regardless
+  }
+
+  db.delete(connectedAccounts).where(eq(connectedAccounts.id, accountId)).run();
+
+  const settings = getOrCreateSettings();
+  if (account?.provider === "INSTAGRAM" && settings.instagramAccountId === accountId) {
+    db.update(appSettings)
+      .set({
+        instagramAccountId: null,
+        publicUrl: null,
+        webhookId: null,
+        updatedAt: new Date(),
+      })
+      .where(eq(appSettings.id, 1))
+      .run();
+  } else if (account?.provider === "WHATSAPP" && settings.whatsappAccountId === accountId) {
+    db.update(appSettings)
+      .set({
+        whatsappAccountId: null,
+        operatorWhatsappChatId: null,
+        updatedAt: new Date(),
+      })
+      .where(eq(appSettings.id, 1))
       .run();
   }
 

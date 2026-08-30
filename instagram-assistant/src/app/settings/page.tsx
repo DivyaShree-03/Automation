@@ -1,5 +1,6 @@
 import { connection } from "next/server";
 import {
+  disconnectAccountAction,
   refreshAccountAction,
 } from "@/app/actions/accounts";
 import {
@@ -62,10 +63,16 @@ export default async function SettingsPage() {
             {instagram ? (
               <div className="connected-summary">
                 <div><span>Account</span><strong>{instagram.displayName || instagram.id}</strong></div>
-                <form action={refreshAccountAction}>
-                  <input type="hidden" name="accountId" value={instagram.id} />
-                  <SubmitButton className="button secondary" pendingLabel="Checking…">Refresh status</SubmitButton>
-                </form>
+                <div className="form-actions">
+                  <form action={refreshAccountAction}>
+                    <input type="hidden" name="accountId" value={instagram.id} />
+                    <SubmitButton className="button secondary" pendingLabel="Checking…">Refresh status</SubmitButton>
+                  </form>
+                  <form action={disconnectAccountAction}>
+                    <input type="hidden" name="accountId" value={instagram.id} />
+                    <SubmitButton className="button secondary" pendingLabel="Disconnecting…">Disconnect</SubmitButton>
+                  </form>
+                </div>
                 {instagram.lastError ? <p className="form-message error">{instagram.lastError}</p> : null}
               </div>
             ) : null}
@@ -82,10 +89,16 @@ export default async function SettingsPage() {
             {whatsapp ? (
               <div className="connected-summary">
                 <div><span>Account</span><strong>{whatsapp.displayName || whatsapp.id}</strong></div>
-                <form action={refreshAccountAction}>
-                  <input type="hidden" name="accountId" value={whatsapp.id} />
-                  <SubmitButton className="button secondary" pendingLabel="Checking…">Refresh status</SubmitButton>
-                </form>
+                <div className="form-actions">
+                  <form action={refreshAccountAction}>
+                    <input type="hidden" name="accountId" value={whatsapp.id} />
+                    <SubmitButton className="button secondary" pendingLabel="Checking…">Refresh status</SubmitButton>
+                  </form>
+                  <form action={disconnectAccountAction}>
+                    <input type="hidden" name="accountId" value={whatsapp.id} />
+                    <SubmitButton className="button secondary" pendingLabel="Disconnecting…">Disconnect</SubmitButton>
+                  </form>
+                </div>
                 {whatsapp.lastError ? <p className="form-message error">{whatsapp.lastError}</p> : null}
               </div>
             ) : null}

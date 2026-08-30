@@ -5,6 +5,7 @@ import { useActionState } from "react";
 import {
   connectInstagramAction,
   connectWhatsAppAction,
+  resendInstagramCheckpointAction,
   solveInstagramCheckpointAction,
   type AccountActionState,
 } from "@/app/actions/accounts";
@@ -26,6 +27,10 @@ export function InstagramConnector({
   const [state, action] = useActionState(connectInstagramAction, initialState);
   const [checkpointState, checkpointAction] = useActionState(
     solveInstagramCheckpointAction,
+    initialState,
+  );
+  const [resendState, resendAction] = useActionState(
+    resendInstagramCheckpointAction,
     initialState,
   );
   const activeCheckpointId = state.checkpoint
@@ -64,6 +69,19 @@ export function InstagramConnector({
           </label>
           <SubmitButton pendingLabel="Verifying…">Verify account</SubmitButton>
           <ResultMessage state={checkpointState} />
+        </form>
+      ) : null}
+
+      {activeCheckpointId ? (
+        <form action={resendAction} className="form-grid">
+          <input type="hidden" name="accountId" value={activeCheckpointId} />
+          <p className="field-help">
+            Code expired or never arrived? This asks Instagram to send a new one to the
+            same account instead of starting a whole new connection attempt — repeated
+            fresh connection attempts can make Instagram stop sending codes.
+          </p>
+          <SubmitButton pendingLabel="Requesting…">Resend code</SubmitButton>
+          <ResultMessage state={resendState} />
         </form>
       ) : null}
     </div>

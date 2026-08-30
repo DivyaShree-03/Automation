@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/db";
 import { appSettings } from "@/db/schema";
+import { describeActionError } from "@/lib/action-error";
 import { assertDashboardAuth } from "@/lib/auth";
 import { getEnv } from "@/lib/env";
 import { getOrCreateSettings } from "@/lib/settings";
@@ -62,7 +63,7 @@ export async function refreshWebhookAction(
   } catch (error) {
     return {
       ok: false,
-      error: error instanceof Error ? error.message : "Webhook registration failed",
+      error: describeActionError(error, "Webhook registration failed"),
     };
   }
 }
